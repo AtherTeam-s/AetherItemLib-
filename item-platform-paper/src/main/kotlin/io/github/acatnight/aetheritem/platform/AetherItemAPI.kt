@@ -40,6 +40,12 @@ object AetherItemAPI {
         ItemLibraryManager.getDefinition(itemId)?.getCompound("components")?.getCompound(componentKey)
 
     @JvmStatic
+    fun getComponentJson(itemId: String, componentKey: String): String? {
+        val comp = getComponent(itemId, componentKey) ?: return null
+        return ItemLibraryManager.toJson(comp)
+    }
+
+    @JvmStatic
     fun isAetherItem(item: ItemStack?): Boolean = ItemLibraryManager.getItemId(item) != null
 
     @JvmStatic
@@ -73,6 +79,7 @@ object AetherItemAPI {
 object AetherItemBootstrap : Plugin() {
 
     override fun onEnable() {
+        registerDefaultCodecs()
         registerDefaultRenderEntries()
         val report = ItemLibraryManager.reloadAll()
         Bukkit.getServicesManager().register(
@@ -81,7 +88,13 @@ object AetherItemBootstrap : Plugin() {
             BukkitPlugin.getInstance(),
             ServicePriority.Normal,
         )
-        info("[AetherItemLib] Enabled: ${report.itemsLoaded} items, ${report.displaysLoaded} displays, ${report.affixesLoaded} affixes (${report.issues.size} issues, ${report.durationMs}ms).")
+        info("[AetherItemLib] Enabled: ${report.itemsLoaded} items, ${report.displaysLoaded} displays, ${report.affixesLoaded} affixes, ${BuiltinComponentCodecs.all().size} codecs (${report.issues.size} issues, ${report.durationMs}ms).")
+    }
+
+    private fun registerDefaultCodecs() {
+        BuiltinComponentCodecs.all().forEach { (key, codec) ->
+            AetherItemAPI.registerComponentCodec(key, codec)
+        }
     }
 
     private fun registerDefaultRenderEntries() {
@@ -95,6 +108,25 @@ object AetherItemBootstrap : Plugin() {
             val tags = ctx.definition.getStringList("tags")
             if (tags.isEmpty()) emptyList()
             else listOf("§8标签: ${tags.joinToString(", ")}")
+        }
+        AetherItemAPI.registerRenderEntry("aetherrpg:grid_summary") { ctx ->
+            val grid = ctx.definition.getCompound("components")?.getCompound("aetherrpg:grid") ?: return@registerRenderEntry emptyList()
+            val lines = mutableListOf<String>()
+            val shape = grid.getStringList("shape")
+            if (shape.isNotEmpty()) {
+                val cellCount = shape.sumOf { r -> r.count { it == '1' || it == '#' } }
+                lines += "§7格子占用: §e${cellCount}格"
+            }
+            val stars = grid.getStringList("stars")
+            if (stars.isNotEmpty()) {
+                lines += "§e★ 协同槽: §f${stars.size}"
+            }
+            val sets = grid.getCompound("sets")
+            if (sets != null && sets.entries.isNotEmpty()) {
+                val text = sets.entries.entries.joinToString(" ") { (k, v) -> "§6$k§f+${(v as? ItemDataNode.Num)?.value?.toInt() ?: 0}" }
+                lines += "§d套装点数: $text"
+            }
+            lines
         }
     }
 

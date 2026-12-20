@@ -50,6 +50,7 @@ object ItemLibraryManager {
 
     fun allItemIds(): Set<String> = definitions.keys
     fun getDefinition(id: String): ItemDataNode.Compound? = definitions[id]
+    fun toJson(node: ItemDataNode.Compound): String = gson.toJson(unwrap(node))
 
     fun getItemId(item: ItemStack?): String? {
         if (item == null || item.type.isAir) return null
