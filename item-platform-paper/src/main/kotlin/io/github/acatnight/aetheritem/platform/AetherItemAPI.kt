@@ -1,0 +1,98 @@
+package io.github.acatnight.aetheritem.platform
+
+import io.github.acatnight.aetheritem.core.affix.ItemRarity
+import io.github.acatnight.aetheritem.core.api.*
+import io.github.acatnight.aetheritem.core.config.DisplayTemplateRenderer
+import org.bukkit.Bukkit
+import org.bukkit.entity.Player
+import org.bukkit.inventory.ItemStack
+import org.bukkit.plugin.ServicePriority
+import taboolib.common.LifeCycle
+import taboolib.common.platform.Awake
+import taboolib.common.platform.Plugin
+import taboolib.common.platform.function.info
+import taboolib.platform.BukkitPlugin
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Public facade for AetherItemLib (inspired by 17Artist/Overture's OvertureAPI).
+ * Registered into Bukkit ServicesManager so AetherEngine, AetherRPG, and third-party plugins
+ * can share a single standardized item library.
+ */
+object AetherItemAPI {
+
+    private val componentCodecs = ConcurrentHashMap<String, ItemComponentCodec>()
+    private val renderEntries = ConcurrentHashMap<String, RenderEntryRenderer>()
+
+    @JvmStatic
+    fun getItemIds(): List<String> = ItemLibraryManager.allItemIds().sorted()
+
+    @JvmStatic
+    @JvmOverloads
+    fun generateItem(id: String, rarity: ItemRarity = ItemRarity.COMMON, player: Player? = null): ItemStack? =
+        ItemLibraryManager.generateItem(id, rarity, player)
+
+    @JvmStatic
+    fun getDefinition(id: String): ItemDataNode.Compound? = ItemLibraryManager.getDefinition(id)
+
+    @JvmStatic
+    fun getComponent(itemId: String, componentKey: String): ItemDataNode.Compound? =
+        ItemLibraryManager.getDefinition(itemId)?.getCompound("components")?.getCompound(componentKey)
+
+    @JvmStatic
+    fun isAetherItem(item: ItemStack?): Boolean = ItemLibraryManager.getItemId(item) != null
+
+    @JvmStatic
+    fun getItemId(item: ItemStack?): String? = ItemLibraryManager.getItemId(item)
+
+    @JvmStatic
+    fun reload(): ReloadReport = ItemLibraryManager.reloadAll()
+
+    @JvmStatic
+    fun registerComponentCodec(key: String, codec: ItemComponentCodec): RegistrationHandle {
+        componentCodecs[key] = codec
+        return RegistrationHandle { componentCodecs.remove(key, codec) }
+    }
+
+    @JvmStatic
+    fun registerRenderEntry(key: String, renderer: RenderEntryRenderer): RegistrationHandle {
+        renderEntries[key] = renderer
+        return RegistrationHandle { renderEntries.remove(key, renderer) }
+    }
+
+    internal fun getCodec(key: String): ItemComponentCodec? = componentCodecs[key]
+    internal fun allRenderEntries(): Map<String, RenderEntryRenderer> = renderEntries
+}
+
+object AetherItemBootstrap : Plugin() {
+
+    override fun onEnable() {
+        registerDefaultRenderEntries()
+        val report = ItemLibraryManager.reloadAll()
+        Bukkit.getServicesManager().register(
+            AetherItemAPI::class.java,
+            AetherItemAPI,
+            BukkitPlugin.getInstance(),
+            ServicePriority.Normal,
+        )
+        info("[AetherItemLib] Enabled: ${report.itemsLoaded} items, ${report.displaysLoaded} displays, ${report.affixesLoaded} affixes (${report.issues.size} issues, ${report.durationMs}ms).")
+    }
+
+    private fun registerDefaultRenderEntries() {
+        AetherItemAPI.registerRenderEntry("aetheritem:affixes") { ctx ->
+            @Suppress("UNCHECKED_CAST")
+            val lines = ctx.instanceData["affixesFormatted"] as? List<String> ?: emptyList()
+            if (lines.isEmpty()) emptyList()
+            else listOf("§7— 随机副词条 —") + lines.map { "§b  ✦ $it" }
+        }
+        AetherItemAPI.registerRenderEntry("aetheritem:tags") { ctx ->
+            val tags = ctx.definition.getStringList("tags")
+            if (tags.isEmpty()) emptyList()
+            else listOf("§8标签: ${tags.joinToString(", ")}")
+        }
+    }
+
+    override fun onDisable() {
+        Bukkit.getServicesManager().unregister(AetherItemAPI::class.java, AetherItemAPI)
+    }
+}

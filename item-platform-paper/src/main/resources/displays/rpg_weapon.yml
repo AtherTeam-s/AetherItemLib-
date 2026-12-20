@@ -1,0 +1,15 @@
+# ============================================================
+# AetherItemLib — Display Template (Overture-style separation)
+# Supports {var}, data-mapper helpers, and <namespace:key> hooks
+# ============================================================
+
+rpg_weapon_display:
+  name: "{rarity_color}{item_name}"
+  lore:
+    - "{rarity_color}{rarity_name} &8· &7{category_label}"
+    - "{item_desc}"
+    - "&7— 属性 —"
+    - "&a  • damage {damage_text}"
+    - "<aetheritem:affixes>"
+    - "<aetheritem:tags>"
+    - "&8按 [E] 打开背包拼装面板装备"

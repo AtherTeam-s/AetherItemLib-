@@ -1,0 +1,26 @@
+affixes:
+  flat_damage:
+    stat: damage
+    op: FLAT
+    min: 1.5
+    max: 5.5
+    weight: 2.0
+  fire_bonus:
+    stat: damage
+    op: ADDITIVE_PERCENT
+    min: 0.06
+    max: 0.16
+    required-tags: [fire]
+    weight: 1.2
+  crit_rate:
+    stat: crit_chance
+    op: FLAT
+    min: 0.03
+    max: 0.09
+    weight: 1.5
+  attack_haste:
+    stat: attack_speed
+    op: ADDITIVE_PERCENT
+    min: 0.04
+    max: 0.12
+    weight: 1.3

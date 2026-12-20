@@ -1,0 +1,26 @@
+iron_shortsword:
+  icon: minecraft:iron_sword
+  name:
+    item_name: "精钢铁剑"
+  lore:
+    item_desc: "&7制式短剑，左右星格可协同宝石"
+  data:
+    damage: 6
+  data-mapper:
+    damage_text: "+{damage}"
+  tags: [weapon, melee, blade, steel_part]
+  components:
+    aetherrpg:grid:
+      shape: ["1", "1", "1"]
+      stars: ["-1,0", "1,0"]
+      sets:
+        steel: 2
+      stats:
+        - "damage +6 [melee]"
+      synergies:
+        - tag: gem
+          stats:
+            - "crit_chance +0.08"
+    aether:visual:
+      scale: 1.1
+      trail_color: "#FFE066"
