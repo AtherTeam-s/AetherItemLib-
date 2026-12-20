@@ -46,6 +46,12 @@ object AetherItemAPI {
     fun getItemId(item: ItemStack?): String? = ItemLibraryManager.getItemId(item)
 
     @JvmStatic
+    fun serialize(item: ItemStack): String = ItemSerializer.serialize(item)
+
+    @JvmStatic
+    fun deserialize(base64: String?): ItemStack? = ItemSerializer.deserialize(base64)
+
+    @JvmStatic
     fun reload(): ReloadReport = ItemLibraryManager.reloadAll()
 
     @JvmStatic
