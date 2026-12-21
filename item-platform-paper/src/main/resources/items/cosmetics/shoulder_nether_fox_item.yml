@@ -1,0 +1,14 @@
+shoulder_nether_fox_item:
+  icon: minecraft:soul_lantern
+  name:
+    item_name: "&b冥灯灵狐"
+  lore:
+    item_desc: "&7幽冥古风·冥渊玄魄套装部件，右键直接穿戴至对应时装槽，卸下原样返还"
+  tags: [shoulder, nether_soul_set]
+  components:
+    aetheritem:binding:
+      type: EQUIP
+    aetherengine:cosmetic:
+      id: aether:nether_fox
+      mode: EQUIP_SLOT
+      dyeable: true

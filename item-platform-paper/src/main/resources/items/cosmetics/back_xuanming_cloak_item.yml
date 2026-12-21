@@ -1,0 +1,14 @@
+back_xuanming_cloak_item:
+  icon: minecraft:black_banner
+  name:
+    item_name: "&b玄冥鹤氅"
+  lore:
+    item_desc: "&7幽冥古风·冥渊玄魄套装部件，右键直接穿戴至对应时装槽，卸下原样返还"
+  tags: [back, nether_soul_set]
+  components:
+    aetheritem:binding:
+      type: EQUIP
+    aetherengine:cosmetic:
+      id: aether:xuanming_cloak
+      mode: EQUIP_SLOT
+      dyeable: true

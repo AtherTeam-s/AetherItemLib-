@@ -1,0 +1,14 @@
+aura_nether_bagua_item:
+  icon: minecraft:ender_eye
+  name:
+    item_name: "&b黄泉八卦法阵"
+  lore:
+    item_desc: "&7幽冥古风·冥渊玄魄套装部件，右键直接穿戴至对应时装槽，卸下原样返还"
+  tags: [aura, nether_soul_set]
+  components:
+    aetheritem:binding:
+      type: EQUIP
+    aetherengine:cosmetic:
+      id: aether:nether_bagua
+      mode: EQUIP_SLOT
+      dyeable: true
