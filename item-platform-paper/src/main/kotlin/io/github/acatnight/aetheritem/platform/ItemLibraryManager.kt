@@ -36,6 +36,13 @@ data class DisplayTemplate(
     val loreTemplate: List<String>,
 )
 
+data class ItemGroupInfo(
+    val key: String,
+    val displayName: String,
+    val iconMaterial: Material,
+    val itemIds: List<String>,
+)
+
 /**
  * Loads Overture-style `items/` (with `__group__.yml` inheritance), `displays/`, and `registry/affixes.yml`.
  */
@@ -57,6 +64,9 @@ object ItemLibraryManager {
     private var definitions: Map<String, ItemDataNode.Compound> = emptyMap()
 
     @Volatile
+    private var itemGroups: List<ItemGroupInfo> = emptyList()
+
+    @Volatile
     private var displays: Map<String, DisplayTemplate> = emptyMap()
 
     @Volatile
@@ -73,6 +83,8 @@ object ItemLibraryManager {
         private set
 
     fun allItemIds(): Set<String> = definitions.keys
+    fun allGroups(): List<ItemGroupInfo> = itemGroups
+    fun getGroup(key: String): ItemGroupInfo? = itemGroups.firstOrNull { it.key.equals(key, ignoreCase = true) }
     fun allLootTableIds(): Set<String> = lootTables.keys
     fun getDefinition(id: String): ItemDataNode.Compound? = definitions[id]
     fun getCompiledScript(path: String): JsProgram? = compiledScripts[path.replace('\\', '/').trim()]
@@ -99,7 +111,9 @@ object ItemLibraryManager {
         loadConfig()
         val nextDisplays = loadDisplays(issues)
         val nextAffixes = loadAffixPool(issues)
-        val nextDefs = loadItems(issues)
+        val nextGroupBuckets = linkedMapOf<String, MutableList<String>>()
+        val nextGroupMeta = linkedMapOf<String, Pair<String?, Material?>>()
+        val nextDefs = loadItems(issues, nextGroupBuckets, nextGroupMeta)
         val nextLoot = loadLootTables(issues)
         val nextScripts = loadScripts(issues)
 
@@ -109,6 +123,7 @@ object ItemLibraryManager {
         compiledScripts = nextScripts
         if (issues.none { it.fatal }) {
             definitions = nextDefs
+            itemGroups = buildGroupList(nextDefs, nextGroupBuckets, nextGroupMeta)
         } else {
             warning("[AetherItemLib] Retained previous item definitions due to fatal reload errors.")
         }
@@ -446,23 +461,37 @@ object ItemLibraryManager {
         return out
     }
 
-    private fun loadItems(issues: MutableList<ReloadIssue>): Map<String, ItemDataNode.Compound> {
+    private fun loadItems(
+        issues: MutableList<ReloadIssue>,
+        groupBuckets: MutableMap<String, MutableList<String>>,
+        groupMeta: MutableMap<String, Pair<String?, Material?>>,
+    ): Map<String, ItemDataNode.Compound> {
         val rootDir = File(getDataFolder(), "items")
         if (!rootDir.exists()) return emptyMap()
         val out = linkedMapOf<String, ItemDataNode.Compound>()
-        walkItemDir(rootDir, ItemDataNode.Compound(emptyMap()), out, issues)
+        walkItemDir(rootDir, rootDir, ItemDataNode.Compound(emptyMap()), out, groupBuckets, groupMeta, issues)
         return out
     }
 
     private fun walkItemDir(
+        rootDir: File,
         dir: File,
         parentGroup: ItemDataNode.Compound,
         out: MutableMap<String, ItemDataNode.Compound>,
+        groupBuckets: MutableMap<String, MutableList<String>>,
+        groupMeta: MutableMap<String, Pair<String?, Material?>>,
         issues: MutableList<ReloadIssue>,
     ) {
+        val relGroup = if (dir == rootDir) "default" else dir.relativeTo(rootDir).path.replace('\\', '/')
         val groupFile = File(dir, "__group__.yml")
         val currentGroup = if (groupFile.exists() && groupFile.isFile) {
             val cfg = Configuration.loadFromFile(groupFile)
+            val gName = cfg.getString("group_name")?.trim()?.takeIf { it.isNotEmpty() }
+            val gIconStr = cfg.getString("group_icon")?.trim()?.removePrefix("minecraft:")?.uppercase()
+            val gIcon = gIconStr?.let { runCatching { Material.valueOf(it) }.getOrNull() }
+            if (gName != null || gIcon != null) {
+                groupMeta[relGroup] = gName to gIcon
+            }
             val node = ItemDataNode.fromAny(cfg.toMap()) as? ItemDataNode.Compound ?: ItemDataNode.Compound(emptyMap())
             parentGroup.deepMerge(node)
         } else {
@@ -472,7 +501,7 @@ object ItemLibraryManager {
         val files = dir.listFiles()?.sortedBy { it.name } ?: return
         for (f in files) {
             if (f.isDirectory) {
-                walkItemDir(f, currentGroup, out, issues)
+                walkItemDir(rootDir, f, currentGroup, out, groupBuckets, groupMeta, issues)
             } else if (f.isFile && f.name != "__group__.yml" && (f.name.endsWith(".yml") || f.name.endsWith(".yaml"))) {
                 val cfg = Configuration.loadFromFile(f)
                 for (id in cfg.getKeys(false)) {
@@ -498,10 +527,49 @@ object ItemLibraryManager {
                             }
                         }
                     }
-                    if (valid) out[id] = merged
+                    if (valid) {
+                        out[id] = merged
+                        groupBuckets.computeIfAbsent(relGroup) { mutableListOf() }.add(id)
+                    }
                 }
             }
         }
+    }
+
+    private fun buildGroupList(
+        defs: Map<String, ItemDataNode.Compound>,
+        buckets: Map<String, List<String>>,
+        meta: Map<String, Pair<String?, Material?>>,
+    ): List<ItemGroupInfo> {
+        return buckets.entries
+            .filter { it.value.isNotEmpty() }
+            .sortedBy { it.key }
+            .map { (key, ids) ->
+                val custom = meta[key]
+                val displayName = custom?.first ?: defaultGroupLabel(key)
+                val firstDef = defs[ids.first()]
+                val fallbackMat = firstDef?.getString("icon", "minecraft:chest")
+                    ?.removePrefix("minecraft:")?.uppercase()
+                    ?.let { runCatching { Material.valueOf(it) }.getOrNull() }
+                    ?: Material.CHEST
+                ItemGroupInfo(
+                    key = key,
+                    displayName = displayName,
+                    iconMaterial = custom?.second ?: fallbackMat,
+                    itemIds = ids.sorted(),
+                )
+            }
+    }
+
+    private fun defaultGroupLabel(key: String): String = when (key.lowercase()) {
+        "default" -> "默认未分组"
+        "cosmetics" -> "时装外观"
+        "weapons" -> "神兵武器"
+        "armor" -> "防具护甲"
+        "consumables" -> "消耗补给"
+        "materials" -> "锻造材料"
+        "accessories" -> "饰品法宝"
+        else -> key
     }
 
     private fun unwrap(node: ItemDataNode): Any? = when (node) {

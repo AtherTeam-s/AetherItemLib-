@@ -2,6 +2,8 @@ package io.github.acatnight.aetheritem.platform.command
 
 import io.github.acatnight.aetheritem.core.affix.ItemRarity
 import io.github.acatnight.aetheritem.platform.AetherItemAPI
+import io.github.acatnight.aetheritem.platform.ItemLibraryManager
+import io.github.acatnight.aetheritem.platform.gui.ItemWarehouseGui
 import org.bukkit.Bukkit
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
@@ -19,6 +21,26 @@ object AetherItemCommand {
     @CommandBody
     val main = mainCommand {
         createHelper()
+    }
+
+    @CommandBody
+    val gui = subCommand {
+        execute<Player> { sender, _, _ ->
+            ItemWarehouseGui.openOverview(sender)
+        }
+        dynamic("group") {
+            suggestion<Player> { _, _ -> ItemLibraryManager.allGroups().map { it.key } }
+            execute<Player> { sender, ctx, _ ->
+                ItemWarehouseGui.openGroup(sender, ctx["group"])
+            }
+        }
+    }
+
+    @CommandBody
+    val warehouse = subCommand {
+        execute<Player> { sender, _, _ ->
+            ItemWarehouseGui.openOverview(sender)
+        }
     }
 
     @CommandBody
