@@ -134,9 +134,39 @@ object BuiltinComponentCodecs {
         }
     }
 
+    val AETHER_ITEM_BINDING: ItemComponentCodec = object : ItemComponentCodec {
+        override val schemaVersion: Int = 1
+
+        override fun decode(context: ComponentDecodeContext): ComponentDecodeResult {
+            val typeRaw = context.source.getString("type", "NONE").uppercase()
+            val allowed = setOf("NONE", "PICKUP", "EQUIP", "ACCOUNT", "SOULBOUND", "BOP", "BOE", "BOA")
+            return if (typeRaw in allowed) {
+                ComponentDecodeResult.Success(context.source)
+            } else {
+                ComponentDecodeResult.Failure(listOf(ComponentIssue("type", "invalid bind type '$typeRaw'")))
+            }
+        }
+    }
+
+    val AETHER_ATTR_STATS: ItemComponentCodec = object : ItemComponentCodec {
+        override val schemaVersion: Int = 1
+
+        override fun decode(context: ComponentDecodeContext): ComponentDecodeResult {
+            val issues = mutableListOf<ComponentIssue>()
+            for ((statId, node) in context.source.entries) {
+                if (node !is ItemDataNode.Num && node !is ItemDataNode.Str) {
+                    issues += ComponentIssue(statId, "must be a numeric value or stat expression string")
+                }
+            }
+            return if (issues.isEmpty()) ComponentDecodeResult.Success(context.source) else ComponentDecodeResult.Failure(issues)
+        }
+    }
+
     fun all(): Map<String, ItemComponentCodec> = mapOf(
         "aether:visual" to AETHER_VISUAL,
         "aetherrpg:grid" to AETHER_RPG_GRID,
         "aetherrpg:wand" to AETHER_RPG_WAND,
+        "aetheritem:binding" to AETHER_ITEM_BINDING,
+        "aetherattr:stats" to AETHER_ATTR_STATS,
     )
 }

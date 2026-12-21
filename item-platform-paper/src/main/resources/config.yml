@@ -1,0 +1,4 @@
+# AetherItemLib v1.1.0 Configuration (AETHER_CONFIG_STANDARD.md: & colors + {var})
+display:
+  # Automatically rebuild outdated item Lore/name when held by a player
+  auto-rebuild-on-hold: true

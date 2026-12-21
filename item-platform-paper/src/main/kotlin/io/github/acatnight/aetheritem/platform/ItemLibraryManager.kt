@@ -1,14 +1,20 @@
 package io.github.acatnight.aetheritem.platform
 
 import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import io.github.acatnight.aetheritem.core.affix.AffixPoolEntry
 import io.github.acatnight.aetheritem.core.affix.AffixRoller
 import io.github.acatnight.aetheritem.core.affix.ItemRarity
 import io.github.acatnight.aetheritem.core.api.*
+import io.github.acatnight.aetheritem.core.binding.BindType
 import io.github.acatnight.aetheritem.core.config.DisplayTemplateRenderer
+import io.github.acatnight.aetheritem.core.loot.LootEntry
+import io.github.acatnight.aetheritem.core.loot.LootTable
+import io.github.acatnight.aetheritem.core.loot.LootTableEngine
 import io.github.acatnight.aetheritem.core.stat.DamageTag
 import io.github.acatnight.aetheritem.core.stat.ModifierOp
 import io.github.acatnight.aetheritem.core.stat.StatId
+import io.github.acatnight.aetheritem.core.stat.StatModifier
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
@@ -36,8 +42,13 @@ object ItemLibraryManager {
     const val KEY_INSTANCE_ID = "aetheritem.instance_id"
     const val KEY_RARITY = "aetheritem.rarity"
     const val KEY_AFFIXES = "aetheritem.affixes"
+    const val KEY_REV = "aetheritem.rev"
+    const val KEY_BIND = "aetheritem.bind"
+    const val KEY_BOUND_OWNER = "aetheritem.bound_owner"
+    const val CURRENT_REV = 1
 
     private val gson = Gson()
+    private val affixListType = object : TypeToken<List<StatModifier>>() {}.type
 
     @Volatile
     private var definitions: Map<String, ItemDataNode.Compound> = emptyMap()
@@ -48,7 +59,15 @@ object ItemLibraryManager {
     @Volatile
     private var affixPool: List<AffixPoolEntry> = emptyList()
 
+    @Volatile
+    private var lootTables: Map<String, LootTable> = emptyMap()
+
+    @Volatile
+    var autoRebuildOnHold: Boolean = true
+        private set
+
     fun allItemIds(): Set<String> = definitions.keys
+    fun allLootTableIds(): Set<String> = lootTables.keys
     fun getDefinition(id: String): ItemDataNode.Compound? = definitions[id]
     fun toJson(node: ItemDataNode.Compound): String = gson.toJson(unwrap(node))
 
@@ -57,17 +76,28 @@ object ItemLibraryManager {
         return item.getItemTag().getDeep(KEY_ITEM_ID)?.asString()?.takeIf { it.isNotBlank() }
     }
 
+    fun isTradable(item: ItemStack?): Boolean {
+        if (item == null || item.type.isAir) return true
+        val tag = item.getItemTag()
+        val bindRaw = tag.getDeep(KEY_BIND)?.asString()
+        val owner = tag.getDeep(KEY_BOUND_OWNER)?.asString()
+        return BindType.isTradable(BindType.parse(bindRaw), owner)
+    }
+
     fun reloadAll(): ReloadReport {
         val start = System.currentTimeMillis()
         releaseDefaults()
         val issues = mutableListOf<ReloadIssue>()
 
+        loadConfig()
         val nextDisplays = loadDisplays(issues)
         val nextAffixes = loadAffixPool(issues)
         val nextDefs = loadItems(issues)
+        val nextLoot = loadLootTables(issues)
 
         displays = nextDisplays
         affixPool = nextAffixes
+        lootTables = nextLoot
         if (issues.none { it.fatal }) {
             definitions = nextDefs
         } else {
@@ -93,6 +123,112 @@ object ItemLibraryManager {
         val affixesFormatted = rolled.map { AffixRoller.formatModifier(it) }
         val instanceId = UUID.randomUUID().toString().substring(0, 12)
 
+        val bindType = resolveBindType(def)
+        applyDisplay(stack, id, def, rarity, instanceId, affixesFormatted, player)
+
+        val tag = stack.getItemTag()
+        tag.putDeep(KEY_ITEM_ID, ItemTagData(id))
+        tag.putDeep(KEY_INSTANCE_ID, ItemTagData(instanceId))
+        tag.putDeep(KEY_RARITY, ItemTagData(rarity.name))
+        tag.putDeep(KEY_REV, ItemTagData(CURRENT_REV))
+        if (bindType != BindType.NONE) {
+            tag.putDeep(KEY_BIND, ItemTagData(bindType.name))
+            if (bindType == BindType.PICKUP && player != null) {
+                tag.putDeep(KEY_BOUND_OWNER, ItemTagData(player.uniqueId.toString()))
+            }
+        }
+        if (rolled.isNotEmpty()) {
+            tag.putDeep(KEY_AFFIXES, ItemTagData(gson.toJson(rolled)))
+        }
+        tag.saveTo(stack)
+        return stack
+    }
+
+    /**
+     * Rebuilds item display name and Lore from latest templates while preserving
+     * `instanceId`, `rarity`, `affixes`, and binding owner.
+     */
+    fun rebuildDisplay(item: ItemStack, player: Player? = null, force: Boolean = false): Boolean {
+        if (item.type.isAir) return false
+        val tag = item.getItemTag()
+        val id = tag.getDeep(KEY_ITEM_ID)?.asString()?.takeIf { it.isNotBlank() } ?: return false
+        val storedRev = tag.getDeep(KEY_REV)?.asInt() ?: 0
+        if (!force && storedRev >= CURRENT_REV) return false
+
+        val def = definitions[id] ?: return false
+        val rarity = ItemRarity.parse(tag.getDeep(KEY_RARITY)?.asString())
+        val instanceId = tag.getDeep(KEY_INSTANCE_ID)?.asString()?.takeIf { it.isNotBlank() }
+            ?: UUID.randomUUID().toString().substring(0, 12)
+        val affixesJson = tag.getDeep(KEY_AFFIXES)?.asString()
+        val rolled: List<StatModifier> = if (!affixesJson.isNullOrBlank()) {
+            runCatching { gson.fromJson<List<StatModifier>>(affixesJson, affixListType) }.getOrNull() ?: emptyList()
+        } else {
+            emptyList()
+        }
+        val affixesFormatted = rolled.map { AffixRoller.formatModifier(it) }
+
+        applyDisplay(stack = item, id = id, def = def, rarity = rarity, instanceId = instanceId, affixesFormatted = affixesFormatted, player = player)
+        val updatedTag = item.getItemTag()
+        updatedTag.putDeep(KEY_ITEM_ID, ItemTagData(id))
+        updatedTag.putDeep(KEY_INSTANCE_ID, ItemTagData(instanceId))
+        updatedTag.putDeep(KEY_RARITY, ItemTagData(rarity.name))
+        updatedTag.putDeep(KEY_REV, ItemTagData(CURRENT_REV))
+        if (rolled.isNotEmpty()) {
+            updatedTag.putDeep(KEY_AFFIXES, ItemTagData(gson.toJson(rolled)))
+        }
+        tag.getDeep(KEY_BIND)?.let { updatedTag.putDeep(KEY_BIND, it) }
+        tag.getDeep(KEY_BOUND_OWNER)?.let { updatedTag.putDeep(KEY_BOUND_OWNER, it) }
+        updatedTag.saveTo(item)
+        return true
+    }
+
+    /**
+     * Re-rolls random sub-affixes while preserving `instanceId` and binding state.
+     */
+    fun rerollAffixes(item: ItemStack, rarityOverride: ItemRarity? = null, player: Player? = null): Boolean {
+        if (item.type.isAir) return false
+        val tag = item.getItemTag()
+        val id = tag.getDeep(KEY_ITEM_ID)?.asString()?.takeIf { it.isNotBlank() } ?: return false
+        if (!definitions.containsKey(id)) return false
+
+        val rarity = rarityOverride ?: ItemRarity.parse(tag.getDeep(KEY_RARITY)?.asString())
+        val rolled = AffixRoller.roll(rarity, affixPool)
+        tag.putDeep(KEY_RARITY, ItemTagData(rarity.name))
+        if (rolled.isNotEmpty()) {
+            tag.putDeep(KEY_AFFIXES, ItemTagData(gson.toJson(rolled)))
+        } else {
+            tag.removeDeep(KEY_AFFIXES)
+        }
+        tag.saveTo(item)
+        return rebuildDisplay(item, player = player, force = true)
+    }
+
+    fun rollLoot(tableId: String, player: Player? = null): List<ItemStack> {
+        val table = lootTables[tableId] ?: return emptyList()
+        val drops = LootTableEngine.roll(table)
+        val result = mutableListOf<ItemStack>()
+        for (drop in drops) {
+            val stack = generateItem(drop.itemId, drop.rarity, player) ?: continue
+            stack.amount = drop.amount.coerceIn(1, stack.maxStackSize.coerceAtLeast(1))
+            result += stack
+        }
+        return result
+    }
+
+    private fun resolveBindType(def: ItemDataNode.Compound): BindType {
+        val raw = def.getCompound("components")?.getCompound("aetheritem:binding")?.getString("type")
+        return BindType.parse(raw)
+    }
+
+    private fun applyDisplay(
+        stack: ItemStack,
+        id: String,
+        def: ItemDataNode.Compound,
+        rarity: ItemRarity,
+        instanceId: String,
+        affixesFormatted: List<String>,
+        player: Player?,
+    ) {
         val rawVars = LinkedHashMap<String, Any?>()
         rawVars["item_id"] = id
         rawVars["rarity"] = rarity.name
@@ -136,26 +272,18 @@ object ItemLibraryManager {
         }
         meta?.lore = loreLines.map { it.colored() }
         stack.itemMeta = meta
-
-        val tag = stack.getItemTag()
-        tag.putDeep(KEY_ITEM_ID, ItemTagData(id))
-        tag.putDeep(KEY_INSTANCE_ID, ItemTagData(instanceId))
-        tag.putDeep(KEY_RARITY, ItemTagData(rarity.name))
-        if (rolled.isNotEmpty()) {
-            tag.putDeep(KEY_AFFIXES, ItemTagData(gson.toJson(rolled)))
-        }
-        tag.saveTo(stack)
-        return stack
     }
 
     private fun releaseDefaults() {
         val defaults = listOf(
+            "config.yml",
             "displays/rpg_weapon.yml",
             "items/weapons/__group__.yml",
             "items/weapons/iron_shortsword.yml",
             "items/wands/__group__.yml",
             "items/wands/apprentice_wand.yml",
             "registry/affixes.yml",
+            "loot/starter_drops.yml",
         )
         val cl = ItemLibraryManager::class.java.classLoader
         for (rel in defaults) {
@@ -165,6 +293,53 @@ object ItemLibraryManager {
                 cl.getResourceAsStream(rel)?.use { it.copyTo(f.outputStream()) }
             }
         }
+    }
+
+    private fun loadConfig() {
+        val file = File(getDataFolder(), "config.yml")
+        if (!file.exists()) return
+        val cfg = Configuration.loadFromFile(file)
+        autoRebuildOnHold = cfg.getBoolean("display.auto-rebuild-on-hold", true)
+    }
+
+    private fun loadLootTables(issues: MutableList<ReloadIssue>): Map<String, LootTable> {
+        val dir = File(getDataFolder(), "loot")
+        if (!dir.exists()) return emptyMap()
+        val out = linkedMapOf<String, LootTable>()
+        dir.listFiles { f -> f.isFile && (f.name.endsWith(".yml") || f.name.endsWith(".yaml")) }
+            ?.sortedBy { it.name }
+            ?.forEach { file ->
+                val cfg = Configuration.loadFromFile(file)
+                val sec = cfg.getConfigurationSection("loot-tables") ?: return@forEach
+                for (id in sec.getKeys(false)) {
+                    val tSec = sec.getConfigurationSection(id) ?: continue
+                    val rolls = tSec.getInt("rolls", 1)
+                    val chance = tSec.getDouble("chance", 1.0)
+                    val rawEntries = tSec.getMapList("entries")
+                    val entries = mutableListOf<LootEntry>()
+                    for (map in rawEntries) {
+                        val itemId = map["item"]?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                        if (itemId == null) {
+                            issues += ReloadIssue("loot/${file.name}", id, "entries.item", "missing item id")
+                            continue
+                        }
+                        val weight = (map["weight"] as? Number)?.toDouble() ?: 1.0
+                        val min = (map["min"] as? Number)?.toInt() ?: 1
+                        val max = (map["max"] as? Number)?.toInt() ?: min
+                        @Suppress("UNCHECKED_CAST")
+                        val rwMap = (map["rarity-weights"] as? Map<String, Any?>)
+                            ?.mapNotNull { (k, v) ->
+                                val num = (v as? Number)?.toDouble() ?: return@mapNotNull null
+                                ItemRarity.parse(k) to num
+                            }?.toMap()
+                            ?.takeIf { it.isNotEmpty() }
+                            ?: LootEntry.DEFAULT_RARITY_WEIGHTS
+                        entries += LootEntry(itemId, weight, min, max, rwMap)
+                    }
+                    out[id] = LootTable(id, rolls, chance, entries)
+                }
+            }
+        return out
     }
 
     private fun loadDisplays(issues: MutableList<ReloadIssue>): Map<String, DisplayTemplate> {

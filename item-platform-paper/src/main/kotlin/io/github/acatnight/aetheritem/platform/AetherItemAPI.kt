@@ -5,11 +5,13 @@ import io.github.acatnight.aetheritem.core.api.*
 import io.github.acatnight.aetheritem.core.config.DisplayTemplateRenderer
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
+import org.bukkit.event.player.PlayerItemHeldEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.ServicePriority
 import taboolib.common.LifeCycle
 import taboolib.common.platform.Awake
 import taboolib.common.platform.Plugin
+import taboolib.common.platform.event.SubscribeEvent
 import taboolib.common.platform.function.info
 import taboolib.platform.BukkitPlugin
 import java.util.concurrent.ConcurrentHashMap
@@ -50,6 +52,31 @@ object AetherItemAPI {
 
     @JvmStatic
     fun getItemId(item: ItemStack?): String? = ItemLibraryManager.getItemId(item)
+
+    @JvmStatic
+    fun isTradable(item: ItemStack?): Boolean = ItemLibraryManager.isTradable(item)
+
+    @JvmStatic
+    @JvmOverloads
+    fun rebuildDisplay(item: ItemStack, player: Player? = null, force: Boolean = false): Boolean =
+        ItemLibraryManager.rebuildDisplay(item, player, force)
+
+    @JvmStatic
+    @JvmOverloads
+    fun rerollAffixes(item: ItemStack, rarityOverride: String? = null, player: Player? = null): Boolean =
+        ItemLibraryManager.rerollAffixes(
+            item = item,
+            rarityOverride = rarityOverride?.takeIf { it.isNotBlank() }?.let(ItemRarity::parse),
+            player = player,
+        )
+
+    @JvmStatic
+    fun getLootTableIds(): List<String> = ItemLibraryManager.allLootTableIds().sorted()
+
+    @JvmStatic
+    @JvmOverloads
+    fun rollLoot(tableId: String, player: Player? = null): List<ItemStack> =
+        ItemLibraryManager.rollLoot(tableId, player)
 
     @JvmStatic
     fun serialize(item: ItemStack): String = ItemSerializer.serialize(item)
@@ -128,6 +155,14 @@ object AetherItemBootstrap : Plugin() {
             }
             lines
         }
+    }
+
+    @SubscribeEvent
+    fun onItemHeld(e: PlayerItemHeldEvent) {
+        if (!ItemLibraryManager.autoRebuildOnHold) return
+        val item = e.player.inventory.getItem(e.newSlot) ?: return
+        if (item.type.isAir) return
+        ItemLibraryManager.rebuildDisplay(item, player = e.player, force = false)
     }
 
     override fun onDisable() {
