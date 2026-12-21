@@ -33,36 +33,55 @@ data class AffixPoolEntry(
     val max: Double,
     val requiredTags: Set<DamageTag> = emptySet(),
     val weight: Double = 1.0,
+    val group: String? = null,
+    val allowedTags: Set<String> = emptySet(),
+    val excludedTags: Set<String> = emptySet(),
+    val tiers: Map<ItemRarity, Pair<Double, Double>> = emptyMap(),
 )
 
 object AffixRoller {
-    fun roll(rarity: ItemRarity, pool: List<AffixPoolEntry>, random: Random = Random.Default): List<StatModifier> {
-        val targetCount = rarity.affixCount.coerceAtMost(pool.size)
-        if (targetCount <= 0 || pool.isEmpty()) return emptyList()
-        val remaining = pool.filter { it.weight > 0.0 }.toMutableList()
+    fun roll(
+        rarity: ItemRarity,
+        pool: List<AffixPoolEntry>,
+        random: Random = Random.Default,
+        itemTags: Set<String> = emptySet(),
+    ): List<StatModifier> {
+        val eligible = pool.filter { entry ->
+            if (entry.weight <= 0.0) return@filter false
+            if (entry.allowedTags.isNotEmpty() && itemTags.none { it in entry.allowedTags }) return@filter false
+            if (entry.excludedTags.isNotEmpty() && itemTags.any { it in entry.excludedTags }) return@filter false
+            true
+        }
+        val targetCount = rarity.affixCount.coerceAtMost(eligible.size)
+        if (targetCount <= 0 || eligible.isEmpty()) return emptyList()
+        val remaining = eligible.toMutableList()
+        val usedGroups = mutableSetOf<String>()
         val result = mutableListOf<StatModifier>()
 
         repeat(targetCount) {
-            if (remaining.isEmpty()) return@repeat
-            val totalWeight = remaining.sumOf { it.weight }
+            val candidates = if (usedGroups.isEmpty()) remaining else remaining.filter { it.group == null || it.group !in usedGroups }
+            if (candidates.isEmpty()) return@repeat
+            val totalWeight = candidates.sumOf { it.weight }
             var pick = random.nextDouble() * totalWeight
-            var idx = remaining.lastIndex
-            for (i in remaining.indices) {
-                pick -= remaining[i].weight
+            var picked = candidates.last()
+            for (c in candidates) {
+                pick -= c.weight
                 if (pick <= 0.0) {
-                    idx = i
+                    picked = c
                     break
                 }
             }
-            val entry = remaining.removeAt(idx)
-            val lo = minOf(entry.min, entry.max)
-            val hi = maxOf(entry.min, entry.max)
+            remaining.remove(picked)
+            picked.group?.let(usedGroups::add)
+            val range = picked.tiers[rarity] ?: (picked.min to picked.max)
+            val lo = minOf(range.first, range.second)
+            val hi = maxOf(range.first, range.second)
             val raw = if (hi > lo) lo + random.nextDouble() * (hi - lo) else lo
             result += StatModifier(
-                sourceId = "affix:${entry.id}",
-                stat = entry.stat,
-                requiredTags = entry.requiredTags,
-                op = entry.op,
+                sourceId = "affix:${picked.id}",
+                stat = picked.stat,
+                requiredTags = picked.requiredTags,
+                op = picked.op,
                 value = (raw * 100.0).roundToInt() / 100.0,
             )
         }

@@ -2,6 +2,9 @@
 display: rpg_weapon_display
 data:
   category_label: "近战武器"
+tags: [weapon, melee]
 components:
   aetherrpg:grid:
     category: weapon
+  aetheritem:binding:
+    type: EQUIP

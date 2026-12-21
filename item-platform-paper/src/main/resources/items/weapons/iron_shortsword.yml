@@ -4,19 +4,16 @@ iron_shortsword:
     item_name: "精钢铁剑"
   lore:
     item_desc: "&7制式短剑，左右星格可协同宝石"
-  data:
-    damage: 6
-  data-mapper:
-    damage_text: "+{damage}"
-  tags: [weapon, melee, blade, steel_part]
+  tags: [blade, steel_part]
   components:
+    aetherattr:stats:
+      damage: 6
+      attack_speed: 1.6
     aetherrpg:grid:
       shape: ["1", "1", "1"]
       stars: ["-1,0", "1,0"]
       sets:
         steel: 2
-      stats:
-        - "damage +6 [melee]"
       synergies:
         - tag: gem
           stats:
@@ -24,3 +21,14 @@ iron_shortsword:
     aether:visual:
       scale: 1.1
       trail_color: "#FFE066"
+    aetheritem:scripts:
+      on_hit:
+        script: "scripts/bleed_strike.js"
+        cooldown_ms: 1500
+        chance: 1.0
+        args:
+          bonus_damage: 2.0
+      on_right_click:
+        script: "scripts/parry_dash.js"
+        cooldown_ms: 4000
+        cancel_event: true

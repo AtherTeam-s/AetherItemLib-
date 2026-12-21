@@ -11,6 +11,9 @@ import io.github.acatnight.aetheritem.core.config.DisplayTemplateRenderer
 import io.github.acatnight.aetheritem.core.loot.LootEntry
 import io.github.acatnight.aetheritem.core.loot.LootTable
 import io.github.acatnight.aetheritem.core.loot.LootTableEngine
+import io.github.acatnight.aetheritem.core.script.JsLexer
+import io.github.acatnight.aetheritem.core.script.JsParser
+import io.github.acatnight.aetheritem.core.script.JsProgram
 import io.github.acatnight.aetheritem.core.stat.DamageTag
 import io.github.acatnight.aetheritem.core.stat.ModifierOp
 import io.github.acatnight.aetheritem.core.stat.StatId
@@ -45,7 +48,7 @@ object ItemLibraryManager {
     const val KEY_REV = "aetheritem.rev"
     const val KEY_BIND = "aetheritem.bind"
     const val KEY_BOUND_OWNER = "aetheritem.bound_owner"
-    const val CURRENT_REV = 1
+    const val CURRENT_REV = 2
 
     private val gson = Gson()
     private val affixListType = object : TypeToken<List<StatModifier>>() {}.type
@@ -63,12 +66,16 @@ object ItemLibraryManager {
     private var lootTables: Map<String, LootTable> = emptyMap()
 
     @Volatile
+    private var compiledScripts: Map<String, JsProgram> = emptyMap()
+
+    @Volatile
     var autoRebuildOnHold: Boolean = true
         private set
 
     fun allItemIds(): Set<String> = definitions.keys
     fun allLootTableIds(): Set<String> = lootTables.keys
     fun getDefinition(id: String): ItemDataNode.Compound? = definitions[id]
+    fun getCompiledScript(path: String): JsProgram? = compiledScripts[path.replace('\\', '/').trim()]
     fun toJson(node: ItemDataNode.Compound): String = gson.toJson(unwrap(node))
 
     fun getItemId(item: ItemStack?): String? {
@@ -94,10 +101,12 @@ object ItemLibraryManager {
         val nextAffixes = loadAffixPool(issues)
         val nextDefs = loadItems(issues)
         val nextLoot = loadLootTables(issues)
+        val nextScripts = loadScripts(issues)
 
         displays = nextDisplays
         affixPool = nextAffixes
         lootTables = nextLoot
+        compiledScripts = nextScripts
         if (issues.none { it.fatal }) {
             definitions = nextDefs
         } else {
@@ -119,7 +128,8 @@ object ItemLibraryManager {
         val mat = runCatching { Material.valueOf(iconStr) }.getOrDefault(Material.IRON_INGOT)
         val stack = ItemStack(mat, 1)
 
-        val rolled = AffixRoller.roll(rarity, affixPool)
+        val itemTags = def.getStringList("tags").toSet()
+        val rolled = AffixRoller.roll(rarity, affixPool, itemTags = itemTags)
         val affixesFormatted = rolled.map { AffixRoller.formatModifier(it) }
         val instanceId = UUID.randomUUID().toString().substring(0, 12)
 
@@ -189,10 +199,11 @@ object ItemLibraryManager {
         if (item.type.isAir) return false
         val tag = item.getItemTag()
         val id = tag.getDeep(KEY_ITEM_ID)?.asString()?.takeIf { it.isNotBlank() } ?: return false
-        if (!definitions.containsKey(id)) return false
+        val def = definitions[id] ?: return false
 
         val rarity = rarityOverride ?: ItemRarity.parse(tag.getDeep(KEY_RARITY)?.asString())
-        val rolled = AffixRoller.roll(rarity, affixPool)
+        val itemTags = def.getStringList("tags").toSet()
+        val rolled = AffixRoller.roll(rarity, affixPool, itemTags = itemTags)
         tag.putDeep(KEY_RARITY, ItemTagData(rarity.name))
         if (rolled.isNotEmpty()) {
             tag.putDeep(KEY_AFFIXES, ItemTagData(gson.toJson(rolled)))
@@ -278,12 +289,16 @@ object ItemLibraryManager {
         val defaults = listOf(
             "config.yml",
             "displays/rpg_weapon.yml",
+            "displays/rpg_wand.yml",
             "items/weapons/__group__.yml",
             "items/weapons/iron_shortsword.yml",
             "items/wands/__group__.yml",
             "items/wands/apprentice_wand.yml",
             "registry/affixes.yml",
             "loot/starter_drops.yml",
+            "scripts/bleed_strike.js",
+            "scripts/parry_dash.js",
+            "scripts/wand_cast.js",
         )
         val cl = ItemLibraryManager::class.java.classLoader
         for (rel in defaults) {
@@ -376,9 +391,55 @@ object ItemLibraryManager {
             val op = runCatching { ModifierOp.valueOf(entry.getString("op", "FLAT")!!.uppercase()) }
                 .getOrDefault(ModifierOp.FLAT)
             val tags = entry.getStringList("required-tags").mapNotNull { t -> t.trim().takeIf { it.isNotEmpty() }?.let(DamageTag::of) }.toSet()
-            list += AffixPoolEntry(id, StatId.of(statRaw), op, entry.getDouble("min", 1.0), entry.getDouble("max", 1.0), tags, entry.getDouble("weight", 1.0))
+            val group = entry.getString("group")?.trim()?.takeIf { it.isNotEmpty() }
+            val allowedTags = entry.getStringList("allowed-tags").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            val excludedTags = entry.getStringList("excluded-tags").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            val tiers = linkedMapOf<ItemRarity, Pair<Double, Double>>()
+            entry.getConfigurationSection("tiers")?.let { tierSec ->
+                for (rk in tierSec.getKeys(false)) {
+                    val nums = tierSec.getDoubleList(rk)
+                    if (nums.size >= 2) {
+                        tiers[ItemRarity.parse(rk)] = nums[0] to nums[1]
+                    }
+                }
+            }
+            val minVal = entry.getDouble("min", tiers.values.firstOrNull()?.first ?: 1.0)
+            val maxVal = entry.getDouble("max", tiers.values.firstOrNull()?.second ?: minVal)
+            list += AffixPoolEntry(
+                id = id,
+                stat = StatId.of(statRaw),
+                op = op,
+                min = minVal,
+                max = maxVal,
+                requiredTags = tags,
+                weight = entry.getDouble("weight", 1.0),
+                group = group,
+                allowedTags = allowedTags,
+                excludedTags = excludedTags,
+                tiers = tiers,
+            )
         }
         return list
+    }
+
+    private fun loadScripts(issues: MutableList<ReloadIssue>): Map<String, JsProgram> {
+        val dir = File(getDataFolder(), "scripts")
+        if (!dir.exists()) return emptyMap()
+        val out = linkedMapOf<String, JsProgram>()
+        dir.walkTopDown()
+            .filter { it.isFile && it.name.endsWith(".js", ignoreCase = true) }
+            .sortedBy { it.path }
+            .forEach { file ->
+                val rel = file.relativeTo(getDataFolder()).path.replace('\\', '/')
+                runCatching {
+                    val source = file.readText(Charsets.UTF_8)
+                    val program = JsParser(JsLexer(source).tokenize()).parseProgram()
+                    out[rel] = program
+                }.onFailure { ex ->
+                    issues += ReloadIssue(rel, rel, "syntax", ex.message ?: "JS parse error", fatal = false)
+                }
+            }
+        return out
     }
 
     private fun loadItems(issues: MutableList<ReloadIssue>): Map<String, ItemDataNode.Compound> {

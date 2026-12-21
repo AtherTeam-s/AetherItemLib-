@@ -162,11 +162,61 @@ object BuiltinComponentCodecs {
         }
     }
 
+    val AETHER_ITEM_SCRIPTS: ItemComponentCodec = object : ItemComponentCodec {
+        override val schemaVersion: Int = 1
+
+        private val allowedTriggers = setOf(
+            "on_right_click",
+            "on_left_click",
+            "on_hit",
+            "on_kill",
+            "on_equip",
+            "on_unequip",
+            "on_hold",
+            "on_consume",
+        )
+
+        override fun decode(context: ComponentDecodeContext): ComponentDecodeResult {
+            val issues = mutableListOf<ComponentIssue>()
+            for ((trigger, node) in context.source.entries) {
+                if (trigger !in allowedTriggers) {
+                    issues += ComponentIssue(trigger, "unknown script trigger '$trigger'")
+                    continue
+                }
+                val obj = node as? ItemDataNode.Compound
+                if (obj == null) {
+                    issues += ComponentIssue(trigger, "must be a mapping with 'script'")
+                    continue
+                }
+                if (obj.getString("script").isBlank()) {
+                    issues += ComponentIssue("$trigger.script", "must be a non-blank script path")
+                }
+                if (obj.entries.containsKey("cooldown_ms")) {
+                    val cd = (obj.entries["cooldown_ms"] as? ItemDataNode.Num)?.value
+                    if (cd == null || cd < 0.0) {
+                        issues += ComponentIssue("$trigger.cooldown_ms", "must be >= 0")
+                    }
+                }
+                if (obj.entries.containsKey("chance")) {
+                    val ch = (obj.entries["chance"] as? ItemDataNode.Num)?.value
+                    if (ch == null || ch < 0.0 || ch > 1.0) {
+                        issues += ComponentIssue("$trigger.chance", "must be in [0.0, 1.0]")
+                    }
+                }
+                if (obj.entries.containsKey("cancel_event") && obj.entries["cancel_event"] !is ItemDataNode.Bool) {
+                    issues += ComponentIssue("$trigger.cancel_event", "must be a boolean")
+                }
+            }
+            return if (issues.isEmpty()) ComponentDecodeResult.Success(context.source) else ComponentDecodeResult.Failure(issues)
+        }
+    }
+
     fun all(): Map<String, ItemComponentCodec> = mapOf(
         "aether:visual" to AETHER_VISUAL,
         "aetherrpg:grid" to AETHER_RPG_GRID,
         "aetherrpg:wand" to AETHER_RPG_WAND,
         "aetheritem:binding" to AETHER_ITEM_BINDING,
         "aetherattr:stats" to AETHER_ATTR_STATS,
+        "aetheritem:scripts" to AETHER_ITEM_SCRIPTS,
     )
 }

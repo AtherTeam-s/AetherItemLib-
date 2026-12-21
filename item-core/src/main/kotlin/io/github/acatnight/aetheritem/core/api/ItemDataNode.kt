@@ -28,11 +28,20 @@ sealed interface ItemDataNode {
         fun getStringList(key: String): List<String> =
             (entries[key] as? ListNode)?.items?.mapNotNull { (it as? Str)?.value } ?: emptyList()
 
-        fun deepMerge(override: Compound): Compound {
+        fun deepMerge(override: Compound, unionListKeys: Set<String> = setOf("tags")): Compound {
             val out = LinkedHashMap<String, ItemDataNode>(entries)
             for ((k, v) in override.entries) {
                 val baseVal = out[k]
-                out[k] = if (baseVal is Compound && v is Compound) baseVal.deepMerge(v) else v
+                out[k] = when {
+                    baseVal is Compound && v is Compound -> baseVal.deepMerge(v, unionListKeys)
+                    k in unionListKeys && baseVal is ListNode && v is ListNode -> {
+                        val merged = LinkedHashSet<ItemDataNode>()
+                        merged.addAll(baseVal.items)
+                        merged.addAll(v.items)
+                        ListNode(merged.toList())
+                    }
+                    else -> v
+                }
             }
             return Compound(out)
         }

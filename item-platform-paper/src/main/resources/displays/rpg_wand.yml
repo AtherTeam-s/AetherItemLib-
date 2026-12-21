@@ -1,0 +1,17 @@
+# ============================================================
+# AetherItemLib v1.2 — Wand Display Template
+# Includes <aetherrpg:wand_summary> for socket/mana/shuffle info
+# ============================================================
+
+rpg_wand_display:
+  name: "{rarity_color}{item_name}"
+  lore:
+    - "{rarity_color}{rarity_name} &8· &7{category_label}"
+    - "<aetheritem:binding>"
+    - "{item_desc}"
+    - "<aetherattr:stats>"
+    - "<aetherrpg:wand_summary>"
+    - "<aetherrpg:grid_summary>"
+    - "<aetheritem:affixes>"
+    - "<aetheritem:tags>"
+    - "&8按 [E] 打开背包拼装面板嵌入法术"

@@ -4,8 +4,10 @@ apprentice_wand:
     item_name: "学徒法杖"
   lore:
     item_desc: "&7可镶嵌 6 个法术，支持末尾法术回绕"
-  tags: [weapon, wand, arcane_part]
+  tags: [arcane_part]
   components:
+    aetherattr:stats:
+      magic_power: 12
     aetherrpg:grid:
       shape: ["1", "1"]
       sets:
@@ -19,3 +21,7 @@ apprentice_wand:
     aether:visual:
       scale: 1.05
       trail_color: "#B58CFF"
+    aetheritem:scripts:
+      on_right_click:
+        script: "scripts/wand_cast.js"
+        cooldown_ms: 220
