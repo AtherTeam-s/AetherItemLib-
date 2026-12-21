@@ -1,0 +1,14 @@
+weapon_skin_nether_greatsword_item:
+  icon: minecraft:netherite_sword
+  name:
+    item_name: "&b冥渊镇魂剑"
+  lore:
+    item_desc: "&7幽冥古风·冥渊玄魄套装部件，右键直接穿戴至对应时装槽，卸下原样返还"
+  tags: [weapon_skin, nether_soul_set]
+  components:
+    aetheritem:binding:
+      type: EQUIP
+    aetherengine:cosmetic:
+      id: aether:nether_greatsword
+      mode: EQUIP_SLOT
+      dyeable: true
