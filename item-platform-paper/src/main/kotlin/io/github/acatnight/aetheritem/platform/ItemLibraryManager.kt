@@ -153,6 +153,8 @@ object ItemLibraryManager {
             "displays/rpg_weapon.yml",
             "items/weapons/__group__.yml",
             "items/weapons/iron_shortsword.yml",
+            "items/wands/__group__.yml",
+            "items/wands/apprentice_wand.yml",
             "registry/affixes.yml",
         )
         val cl = ItemLibraryManager::class.java.classLoader

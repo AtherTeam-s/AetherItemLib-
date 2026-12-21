@@ -1,0 +1,8 @@
+# Group defaults inherited by every wand YAML in this folder (Overture-style)
+display: rpg_weapon_display
+data:
+  category_label: "法杖"
+  damage: 4
+data-mapper:
+  damage_text: "+{damage}"
+tags: [weapon, wand]

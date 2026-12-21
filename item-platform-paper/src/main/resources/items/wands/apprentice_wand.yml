@@ -1,0 +1,21 @@
+apprentice_wand:
+  icon: minecraft:blaze_rod
+  name:
+    item_name: "学徒法杖"
+  lore:
+    item_desc: "&7可镶嵌 6 个法术，支持末尾法术回绕"
+  tags: [weapon, wand, arcane_part]
+  components:
+    aetherrpg:grid:
+      shape: ["1", "1"]
+      sets:
+        arcane: 2
+    aetherrpg:wand:
+      slots: 6
+      mana_max: 120
+      mana_regen: 15
+      cast_delay_ms: 220
+      shuffle: false
+    aether:visual:
+      scale: 1.05
+      trail_color: "#B58CFF"
