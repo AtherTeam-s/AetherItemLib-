@@ -211,6 +211,34 @@ object BuiltinComponentCodecs {
         }
     }
 
+    val AETHER_ENGINE_COSMETIC: ItemComponentCodec = object : ItemComponentCodec {
+        override val schemaVersion: Int = 1
+
+        private val allowedModes = setOf("EQUIP_SLOT", "UNLOCK_CONSUME")
+
+        override fun decode(context: ComponentDecodeContext): ComponentDecodeResult {
+            val issues = mutableListOf<ComponentIssue>()
+            val src = context.source
+            if (src.getString("id").isBlank()) {
+                issues += ComponentIssue("id", "must specify a non-blank AetherEngine cosmetic id")
+            }
+            val mode = src.getString("mode", "EQUIP_SLOT").uppercase()
+            if (mode !in allowedModes) {
+                issues += ComponentIssue("mode", "must be EQUIP_SLOT or UNLOCK_CONSUME (got '$mode')")
+            }
+            if (src.entries.containsKey("dyeable") && src.entries["dyeable"] !is ItemDataNode.Bool) {
+                issues += ComponentIssue("dyeable", "must be a boolean")
+            }
+            if (src.entries.containsKey("duration_ms")) {
+                val dur = (src.entries["duration_ms"] as? ItemDataNode.Num)?.value
+                if (dur == null || dur <= 0.0) {
+                    issues += ComponentIssue("duration_ms", "must be > 0")
+                }
+            }
+            return if (issues.isEmpty()) ComponentDecodeResult.Success(src) else ComponentDecodeResult.Failure(issues)
+        }
+    }
+
     fun all(): Map<String, ItemComponentCodec> = mapOf(
         "aether:visual" to AETHER_VISUAL,
         "aetherrpg:grid" to AETHER_RPG_GRID,
@@ -218,5 +246,6 @@ object BuiltinComponentCodecs {
         "aetheritem:binding" to AETHER_ITEM_BINDING,
         "aetherattr:stats" to AETHER_ATTR_STATS,
         "aetheritem:scripts" to AETHER_ITEM_SCRIPTS,
+        "aetherengine:cosmetic" to AETHER_ENGINE_COSMETIC,
     )
 }

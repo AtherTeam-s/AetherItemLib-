@@ -1,0 +1,17 @@
+void_wings_item:
+  icon: minecraft:feather
+  name:
+    item_name: "虚空之翼"
+  lore:
+    item_desc: "&7右键直接穿戴至翅膀时装槽，卸下原样返还"
+  tags: [wings]
+  components:
+    aetheritem:binding:
+      type: EQUIP
+    aetherengine:cosmetic:
+      id: aether:void_wings
+      mode: EQUIP_SLOT
+      dyeable: true
+    aether:visual:
+      scale: 1.0
+      trail_color: "#B96EFF"

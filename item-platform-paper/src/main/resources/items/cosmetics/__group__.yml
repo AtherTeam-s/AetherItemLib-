@@ -1,0 +1,8 @@
+# Group defaults inherited by cosmetic items in items/cosmetics/
+display: rpg_weapon_display
+data:
+  category_label: "时装"
+tags: [cosmetic]
+components:
+  aetheritem:binding:
+    type: EQUIP

@@ -294,6 +294,8 @@ object ItemLibraryManager {
             "items/weapons/iron_shortsword.yml",
             "items/wands/__group__.yml",
             "items/wands/apprentice_wand.yml",
+            "items/cosmetics/__group__.yml",
+            "items/cosmetics/void_wings_item.yml",
             "registry/affixes.yml",
             "loot/starter_drops.yml",
             "scripts/bleed_strike.js",
