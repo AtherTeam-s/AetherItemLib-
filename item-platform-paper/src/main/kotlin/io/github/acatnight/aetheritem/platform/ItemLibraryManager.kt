@@ -297,6 +297,7 @@ object ItemLibraryManager {
             "items/cosmetics/__group__.yml",
             "items/cosmetics/void_wings_item.yml",
             "items/cosmetics/weapon_skin_nether_greatsword_item.yml",
+            "items/cosmetics/wings_nether_soul_item.yml",
             "registry/affixes.yml",
             "loot/starter_drops.yml",
             "scripts/bleed_strike.js",

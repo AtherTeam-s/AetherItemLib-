@@ -10,7 +10,7 @@ plugins {
 
 allprojects {
     group = "io.github.acatnight.aetheritem"
-    version = "1.2.2"
+    version = "1.2.3"
 
     repositories {
         mavenCentral()
@@ -45,7 +45,7 @@ tasks.register<Jar>("packagePluginJar") {
     group = "build"
     description = "Bundles AetherItemLib into a single drop-in Paper plugin JAR."
     archiveBaseName.set("AetherItemLib")
-    archiveVersion.set("1.2.2")
+    archiveVersion.set("1.2.3")
     destinationDirectory.set(layout.buildDirectory.dir("libs"))
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 
