@@ -10,6 +10,10 @@ import org.bukkit.entity.Player
 import taboolib.common.platform.command.*
 import taboolib.expansion.createHelper
 
+import taboolib.common.platform.function.getDataFolder
+import taboolib.module.configuration.Configuration
+import java.io.File
+
 @CommandHeader(
     name = "aetheritem",
     aliases = ["ai"],
@@ -17,6 +21,29 @@ import taboolib.expansion.createHelper
     description = "AetherItemLib main command",
 )
 object AetherItemCommand {
+
+    private fun lang(key: String, fallback: String, vararg vars: Pair<String, Any>): String {
+        val f = File(getDataFolder(), "lang/zh_CN.yml")
+        if (!f.exists()) {
+            f.parentFile?.mkdirs()
+            f.writeText(
+                """
+                # ============================================================
+                # AetherItemLib 中文语言包（支持 & 颜色代码与 {var} 占位符）
+                # ============================================================
+
+                cmd:
+                  list: "&6[AetherItemLib] &7已加载物品 ({count}): &f{items}"
+                  reload_ok: "&a[AetherItemLib] 重载成功: {items} 物品 / {displays} 模板 / {affixes} 副词条 ({ms}ms)"
+                  reload_err: "&c[AetherItemLib] 重载存在 {errors} 处错误（已保留旧快照）："
+                """.trimIndent() + "\n",
+                Charsets.UTF_8,
+            )
+        }
+        var text = runCatching { Configuration.loadFromFile(f).getString(key) }.getOrNull() ?: fallback
+        for ((k, v) in vars) text = text.replace("{$k}", v.toString())
+        return text.replace('&', '§')
+    }
 
     @CommandBody
     val main = mainCommand {
@@ -47,7 +74,7 @@ object AetherItemCommand {
     val list = subCommand {
         execute<CommandSender> { sender, _, _ ->
             val ids = AetherItemAPI.getItemIds()
-            sender.sendMessage("§6[AetherItemLib] §7已加载物品 (${ids.size}): §f${ids.joinToString(", ")}")
+            sender.sendMessage(lang("cmd.list", "&6[AetherItemLib] &7已加载物品 ({count}): &f{items}", "count" to ids.size, "items" to ids.joinToString(", ")))
         }
     }
 
@@ -56,12 +83,12 @@ object AetherItemCommand {
         execute<CommandSender> { sender, _, _ ->
             val report = AetherItemAPI.reload()
             if (report.hasFatalErrors) {
-                sender.sendMessage("§c[AetherItemLib] 重载存在 ${report.issues.size} 处错误（已保留旧快照）：")
+                sender.sendMessage(lang("cmd.reload_err", "&c[AetherItemLib] 重载存在 {errors} 处错误（已保留旧快照）：", "errors" to report.issues.size))
                 report.issues.take(8).forEach {
                     sender.sendMessage("§7  - §c${it.sourceFile}#${it.entryId}.${it.field}: ${it.message}")
                 }
             } else {
-                sender.sendMessage("§a[AetherItemLib] 重载成功: ${report.itemsLoaded} 物品 / ${report.displaysLoaded} 模板 / ${report.affixesLoaded} 副词条 (${report.durationMs}ms)")
+                sender.sendMessage(lang("cmd.reload_ok", "&a[AetherItemLib] 重载成功: {items} 物品 / {displays} 模板 / {affixes} 副词条 ({ms}ms)", "items" to report.itemsLoaded, "displays" to report.displaysLoaded, "affixes" to report.affixesLoaded, "ms" to report.durationMs))
             }
         }
     }
