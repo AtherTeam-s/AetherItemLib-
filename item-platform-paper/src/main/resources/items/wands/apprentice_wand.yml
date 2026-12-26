@@ -1,3 +1,8 @@
+# ============================================================
+# 学徒法杖 (Noita 风格法术编排法杖示例)
+# 右键施法由 AetherSkill 的 WandRuntimeBridge 统一驱动，无需挂载 JS 脚本
+# ============================================================
+
 apprentice_wand:
   icon: minecraft:blaze_rod
   name:
@@ -13,15 +18,21 @@ apprentice_wand:
       sets:
         arcane: 2
     aetherrpg:wand:
+      # 法术槽位容量
       slots: 6
+      # 法杖最大蓝量与每秒回蓝
       mana_max: 120
       mana_regen: 15
+      # 单次施法延迟与整轮充能时间（毫秒）
       cast_delay_ms: 220
+      recharge_time_ms: 800
+      # 每次施法并发数、是否乱序与散射角（度）
+      spells_per_cast: 1
       shuffle: false
+      spread_deg: 2.0
+      # 预设法术序列（对应 AetherSkill 中的技能 ID）
+      spells:
+        - "soul_wave"
     aether:visual:
       scale: 1.05
       trail_color: "#B58CFF"
-    aetheritem:scripts:
-      on_right_click:
-        script: "scripts/wand_cast.js"
-        cooldown_ms: 220
